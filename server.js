@@ -1,37 +1,42 @@
 const express = require('express');
 const axios = require('axios');
 const path = require('path');
-const bodyParser = require('body-parser');
 const fs = require('fs').promises;
 const crypto = require('crypto');
 
 const app = express();
-app.use(express.json());
-app.use(bodyParser.json());
+
+// ============== MIDDLEWARE ==============
+// Fixed: Removed deprecated bodyParser, use built-in express parsers
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Enhanced data structures
+// ============== DATA STRUCTURES ==============
 const total = new Map();
-const activeTimers = new Map();
-const rateLimiter = new Map();
+const activeTimers = new Map();       // sessionId -> intervalId
+const activeTimeouts = new Map();      // sessionId -> timeoutId (separate map = fix)
+const rateLimiter = new Map();          // sessionId -> { count, resetTime }
 const sessionLogs = new Map();
 
 // TikTok video cache
 let tiktokVideoCache = null;
 let lastTikTokFetch = 0;
-const TIKTOK_CACHE_DURATION = 30000; // 30 seconds cache
+const TIKTOK_CACHE_DURATION = 30000;
 
-// Configuration
-const CONFIG = {
-    RATE_LIMIT_WINDOW: 60000, // 1 minute
+// ============== CONFIG ==============
+const CONFIG = Object.freeze({
+    RATE_LIMIT_WINDOW: 60000,
     MAX_REQUESTS_PER_WINDOW: 30,
     REQUEST_TIMEOUT: 30000,
     RETRY_ATTEMPTS: 3,
     RETRY_DELAY: 2000,
-    LOG_RETENTION_DAYS: 7
-};
+    LOG_RETENTION_DAYS: 7,
+    SESSION_TIMEOUT_BUFFER: 60000,
+    CLEANUP_INTERVAL: 3600000,
+});
 
-// Enhanced logging
+// ============== LOGGER ==============
 class Logger {
     static async log(sessionId, action, data) {
         const logEntry = {
@@ -44,15 +49,14 @@ class Logger {
         if (!sessionLogs.has(sessionId)) {
             sessionLogs.set(sessionId, []);
         }
-        sessionLogs.get(sessionId).push(logEntry);
+        const logs = sessionLogs.get(sessionId);
+        logs.push(logEntry);
 
-        // Keep last 500 logs per session
-        if (sessionLogs.get(sessionId).length > 500) {
-            sessionLogs.set(sessionId, sessionLogs.get(sessionId).slice(-500));
+        if (logs.length > 500) {
+            sessionLogs.set(sessionId, logs.slice(-500));
         }
 
-        // Save to file every 50 logs
-        if (sessionLogs.get(sessionId).length % 50 === 0) {
+        if (logs.length % 50 === 0) {
             await this.saveToFile(sessionId);
         }
     }
@@ -66,7 +70,7 @@ class Logger {
             const filename = `logs/session_${sessionId}_${Date.now()}.json`;
             await fs.writeFile(filename, JSON.stringify(logs.slice(-200), null, 2));
         } catch (error) {
-            console.error('Failed to save logs:', error);
+            console.error('Failed to save logs:', error.message);
         }
     }
 
@@ -75,21 +79,13 @@ class Logger {
     }
 }
 
-// Rate limiter
+// ============== RATE LIMITER ==============
 class RateLimiter {
     static checkLimit(sessionId) {
         const now = Date.now();
         const sessionLimit = rateLimiter.get(sessionId);
 
-        if (!sessionLimit) {
-            rateLimiter.set(sessionId, {
-                count: 1,
-                resetTime: now + CONFIG.RATE_LIMIT_WINDOW
-            });
-            return true;
-        }
-
-        if (now > sessionLimit.resetTime) {
+        if (!sessionLimit || now > sessionLimit.resetTime) {
             rateLimiter.set(sessionId, {
                 count: 1,
                 resetTime: now + CONFIG.RATE_LIMIT_WINDOW
@@ -104,36 +100,39 @@ class RateLimiter {
         sessionLimit.count++;
         return true;
     }
+
+    // Fixed: prevent memory leak
+    static cleanup() {
+        const now = Date.now();
+        for (const [sessionId, limit] of rateLimiter.entries()) {
+            if (now > limit.resetTime) rateLimiter.delete(sessionId);
+        }
+    }
 }
 
-// TikTok API integration
+// ============== TIKTOK API ==============
 async function fetchRandomTikTok() {
     try {
-        const response = await axios.get('https://betadash-shoti-yazky.vercel.app/shotizxx?apikey=shipazu', {
-            timeout: 10000
-        });
+        const response = await axios.get(
+            'https://betadash-shoti-yazky.vercel.app/shotizxx?apikey=shipazu',
+            { timeout: 10000 }
+        );
 
         if (response.data && response.data.shotiurl) {
             return {
                 success: true,
-                video: {
-                    url: response.data.shotiurl
-                }
+                video: { url: response.data.shotiurl }
             };
         }
         throw new Error('Invalid response from TikTok API');
     } catch (error) {
         console.error('TikTok API error:', error.message);
-        return {
-            success: false,
-            error: error.message
-        };
+        return { success: false, error: error.message };
     }
 }
 
 // ============== API ENDPOINTS ==============
 
-// Get all sessions with stats (for logs page)
 app.get('/api/sessions/summary', (req, res) => {
     try {
         const sessions = Array.from(total.values()).map(session => ({
@@ -167,15 +166,11 @@ app.get('/api/sessions/summary', (req, res) => {
             }
         });
     } catch (error) {
-        console.error('Error fetching sessions summary:', error);
-        res.status(500).json({
-            success: false,
-            error: 'Failed to fetch sessions summary'
-        });
+        console.error('Error fetching sessions summary:', error.message);
+        res.status(500).json({ success: false, error: 'Failed to fetch sessions summary' });
     }
 });
 
-// Get detailed sessions (for backward compatibility)
 app.get('/api/total', (req, res) => {
     try {
         const data = Array.from(total.values()).map(session => ({
@@ -198,15 +193,11 @@ app.get('/api/total', (req, res) => {
             timestamp: new Date().toISOString()
         });
     } catch (error) {
-        console.error('Error in /api/total:', error);
-        res.status(500).json({
-            success: false,
-            error: 'Failed to fetch session data'
-        });
+        console.error('Error in /api/total:', error.message);
+        res.status(500).json({ success: false, error: 'Failed to fetch session data' });
     }
 });
 
-// TikTok endpoint - returns only video URL
 app.get('/api/tiktok/random', async (req, res) => {
     try {
         const now = Date.now();
@@ -218,26 +209,22 @@ app.get('/api/tiktok/random', async (req, res) => {
         if (result.success) {
             tiktokVideoCache = result;
             lastTikTokFetch = now;
-            res.json(result);
-        } else {
-            // Fallback video
-            res.json({
-                success: true,
-                video: {
-                    url: "https://v16m.tiktokcdn-us.com/5df5e84d2402e0ba15dfa7680934a925/6a1af973/video/tos/alisg/tos-alisg-pve-0037c001/ogfjIIpt4fwX0siphQCyEjV6APFvDOAeUbDgbE/?a=1233&bti=OUBzOTg7QGo6OjZAL3AjLTAzYCMxNDNg&&bt=1105&ft=kLx3-yt4ZZo0PDFqad3aQ9ATU~j6JE.C~&mime_type=video_mp4&rc=ODM3OGc0ZzM6ODM7ZmllZkBpMzRvcnk5cnZ4djMzODczNEBfYzYwX15eNmExMGEwLzJiYSNwa2ZqMmQ0aGhgLS1kMS1zcw%3D%3D&vvpl=1&l=2026053008512459F084F3864AA74F0D80&btag=e000f0000"
-                }
-            });
+            return res.json(result);
         }
-    } catch (error) {
-        console.error('Error in /api/tiktok/random:', error);
-        res.status(500).json({
-            success: false,
-            error: 'Failed to fetch TikTok video'
+
+        // Fallback video
+        return res.json({
+            success: true,
+            video: {
+                url: "https://v16m.tiktokcdn-us.com/5df5e84d2402e0ba15dfa7680934a925/6a1af973/video/tos/alisg/tos-alisg-pve-0037c001/ogfjIIpt4fwX0siphQCyEjV6APFvDOAeUbDgbE/?a=1233&bti=OUBzOTg7QGo6OjZAL3AjLTAzYCMxNDNg&&bt=1105&ft=kLx3-yt4ZZo0PDFqad3aQ9ATU~j6JE.C~&mime_type=video_mp4&rc=ODM3OGc0ZzM6ODM7ZmllZkBpMzRvcnk5cnZ4djMzODczNEBfYzYwX15eNmExMGEwLzJiYSNwa2ZqMmQ0aGhgLS1kMS1zcw%3D%3D&vvpl=1&l=2026053008512459F084F3864AA74F0D80&btag=e000f0000"
+            }
         });
+    } catch (error) {
+        console.error('Error in /api/tiktok/random:', error.message);
+        res.status(500).json({ success: false, error: 'Failed to fetch TikTok video' });
     }
 });
 
-// Get session logs
 app.get('/api/session/:sessionId/logs', (req, res) => {
     try {
         const { sessionId } = req.params;
@@ -257,43 +244,30 @@ app.get('/api/session/:sessionId/logs', (req, res) => {
             totalLogs: formattedLogs.length
         });
     } catch (error) {
-        console.error('Error fetching logs:', error);
-        res.status(500).json({
-            success: false,
-            error: 'Failed to fetch session logs'
-        });
+        console.error('Error fetching logs:', error.message);
+        res.status(500).json({ success: false, error: 'Failed to fetch session logs' });
     }
 });
 
-// Stop session
 app.delete('/api/session/:sessionId', async (req, res) => {
     try {
         const { sessionId } = req.params;
 
         if (!total.has(sessionId)) {
-            return res.status(404).json({
-                success: false,
-                error: 'Session not found'
-            });
+            return res.status(404).json({ success: false, error: 'Session not found' });
         }
 
         await stopSharing(sessionId);
         total.delete(sessionId);
+        rateLimiter.delete(sessionId);
 
-        res.json({
-            success: true,
-            message: 'Session stopped successfully'
-        });
+        res.json({ success: true, message: 'Session stopped successfully' });
     } catch (error) {
-        console.error('Error stopping session:', error);
-        res.status(500).json({
-            success: false,
-            error: 'Failed to stop session'
-        });
+        console.error('Error stopping session:', error.message);
+        res.status(500).json({ success: false, error: 'Failed to stop session' });
     }
 });
 
-// Submit new share session
 app.post('/api/submit', async (req, res) => {
     try {
         const { cookie, url, amount, interval } = req.body;
@@ -312,18 +286,19 @@ app.post('/api/submit', async (req, res) => {
             });
         }
 
-        // Force interval to always be 2 seconds
         const forcedInterval = 2;
-
         if (interval && interval !== 2) {
             console.log(`Interval changed from ${interval} to 2 seconds (forced)`);
         }
 
-        const cookies = await convertCookie(cookie);
-        if (!cookies) {
+        // Fixed: convertCookie is sync-usable (returns string or throws)
+        let cookies;
+        try {
+            cookies = await convertCookie(cookie);
+        } catch (err) {
             return res.status(400).json({
                 success: false,
-                error: 'Invalid cookies format'
+                error: err.message || 'Invalid cookies format'
             });
         }
 
@@ -337,7 +312,7 @@ app.post('/api/submit', async (req, res) => {
             estimatedCompletion: result.estimatedCompletion
         });
     } catch (err) {
-        console.error('Error in /api/submit:', err);
+        console.error('Error in /api/submit:', err.message);
         return res.status(500).json({
             success: false,
             error: err.message || 'Internal server error'
@@ -345,7 +320,6 @@ app.post('/api/submit', async (req, res) => {
     }
 });
 
-// Health check
 app.get('/api/health', (req, res) => {
     res.json({
         status: 'healthy',
@@ -361,12 +335,12 @@ app.get('/api/health', (req, res) => {
 async function share(cookies, url, amount, interval, sessionId) {
     const id = await getPostID(url);
     if (!id) {
-        throw new Error("Unable to get post ID: Invalid URL, private post, or friends-only visibility");
+        throw new Error('Unable to get post ID: Invalid URL, private post, or friends-only visibility');
     }
 
     const accessToken = await getAccessToken(cookies);
     if (!accessToken) {
-        throw new Error("Unable to get access token: Invalid cookies or session expired");
+        throw new Error('Unable to get access token: Invalid cookies or session expired');
     }
 
     const startTime = Date.now();
@@ -379,13 +353,12 @@ async function share(cookies, url, amount, interval, sessionId) {
         count: 0,
         target: amount,
         status: 'running',
-        startTime: new Date().toISOString(),
+        startTime: new Date(startTime).toISOString(),
         estimatedCompletion: estimatedCompletion.toISOString(),
         error: null,
         cookies,
         accessToken,
-        interval,
-        sharedCount: 0
+        interval
     };
 
     total.set(sessionId, sessionData);
@@ -394,10 +367,8 @@ async function share(cookies, url, amount, interval, sessionId) {
     let sharedCount = 0;
     let consecutiveErrors = 0;
 
-    async function sharePost() {
-        if (!total.has(sessionId)) {
-            return;
-        }
+    const sharePost = async () => {
+        if (!total.has(sessionId)) return;
 
         if (!RateLimiter.checkLimit(sessionId)) {
             await Logger.log(sessionId, 'rate_limited', { timestamp: new Date().toISOString() });
@@ -429,7 +400,6 @@ async function share(cookies, url, amount, interval, sessionId) {
                 const session = total.get(sessionId);
                 if (session) {
                     session.count = sharedCount;
-                    session.sharedCount = sharedCount;
                     session.status = sharedCount >= amount ? 'completed' : 'running';
                     total.set(sessionId, session);
                 }
@@ -464,32 +434,33 @@ async function share(cookies, url, amount, interval, sessionId) {
                     errorCount: consecutiveErrors
                 });
                 await stopSharing(sessionId);
-                if (total.has(sessionId)) {
-                    const session = total.get(sessionId);
+                const session = total.get(sessionId);
+                if (session) {
                     session.status = 'failed';
                     session.error = `Stopped after ${consecutiveErrors} consecutive errors`;
                     total.set(sessionId, session);
                 }
             }
         }
-    }
+    };
 
     const timer = setInterval(sharePost, interval * 1000);
     activeTimers.set(sessionId, timer);
 
-    const timeoutId = setTimeout(() => {
-        if (total.has(sessionId) && total.get(sessionId).count < amount) {
-            stopSharing(sessionId);
+    // Fixed: timeout in separate map
+    const timeoutId = setTimeout(async () => {
+        if (total.has(sessionId)) {
             const session = total.get(sessionId);
-            if (session) {
+            if (session && session.count < amount) {
+                await stopSharing(sessionId);
                 session.status = 'timeout';
                 session.error = 'Session timed out before completion';
                 total.set(sessionId, session);
             }
         }
-    }, amount * interval * 1000 + 60000);
+    }, amount * interval * 1000 + CONFIG.SESSION_TIMEOUT_BUFFER);
 
-    activeTimers.set(`${sessionId}_timeout`, timeoutId);
+    activeTimeouts.set(sessionId, timeoutId);
 
     return {
         sessionId,
@@ -504,10 +475,10 @@ async function stopSharing(sessionId) {
         activeTimers.delete(sessionId);
     }
 
-    const timeoutId = activeTimers.get(`${sessionId}_timeout`);
+    const timeoutId = activeTimeouts.get(sessionId);
     if (timeoutId) {
         clearTimeout(timeoutId);
-        activeTimers.delete(`${sessionId}_timeout`);
+        activeTimeouts.delete(sessionId);
     }
 
     await Logger.log(sessionId, 'session_stopped', {
@@ -517,12 +488,11 @@ async function stopSharing(sessionId) {
 
 async function getPostID(url, retryCount = 0) {
     try {
-        const response = await axios.post('https://id.traodoisub.com/api.php', 
-            `link=${encodeURIComponent(url)}`,
+        const response = await axios.post(
+            'https://id.traodoisub.com/api.php',
+            new URLSearchParams({ link: url }).toString(),
             {
-                headers: {
-                    'Content-Type': 'application/x-www-form-urlencoded',
-                },
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 timeout: CONFIG.REQUEST_TIMEOUT
             }
         );
@@ -536,6 +506,7 @@ async function getPostID(url, retryCount = 0) {
             await new Promise(resolve => setTimeout(resolve, CONFIG.RETRY_DELAY));
             return getPostID(url, retryCount + 1);
         }
+        console.error(`getPostID failed after ${CONFIG.RETRY_ATTEMPTS} retries:`, error.message);
         return null;
     }
 }
@@ -575,65 +546,64 @@ async function getAccessToken(cookie, retryCount = 0) {
             await new Promise(resolve => setTimeout(resolve, CONFIG.RETRY_DELAY));
             return getAccessToken(cookie, retryCount + 1);
         }
+        console.error(`getAccessToken failed after ${CONFIG.RETRY_ATTEMPTS} retries:`, error.message);
         return null;
     }
 }
 
+// Fixed: no unnecessary async/await, cleaner validation
 async function convertCookie(cookie) {
-    try {
-        let cookies;
-        if (typeof cookie === 'string') {
-            try {
-                cookies = JSON.parse(cookie);
-            } catch {
-                if (cookie.includes('=')) {
-                    return cookie;
-                }
-                throw new Error('Invalid cookie format');
+    let cookies;
+    if (typeof cookie === 'string') {
+        try {
+            cookies = JSON.parse(cookie);
+        } catch {
+            if (cookie.includes('=')) {
+                return cookie;
             }
-        } else if (Array.isArray(cookie)) {
-            cookies = cookie;
-        } else {
-            throw new Error('Cookie must be an array or JSON string');
+            throw new Error('Invalid cookie format: must be JSON array or cookie string');
         }
-
-        const sbCookie = cookies.find(c => c.key === "sb");
-        if (!sbCookie) {
-            throw new Error("Cookie missing 'sb' field - invalid appstate");
-        }
-
-        const sbValue = sbCookie.value;
-        const cookieString = `sb=${sbValue}; ${cookies
-            .filter(c => c.key !== "sb")
-            .map(c => `${c.key}=${c.value}`)
-            .join('; ')}`;
-
-        return cookieString;
-    } catch (error) {
-        console.error('Cookie conversion error:', error);
-        throw new Error(error.message || "Error processing cookie");
+    } else if (Array.isArray(cookie)) {
+        cookies = cookie;
+    } else {
+        throw new Error('Cookie must be an array or JSON string');
     }
+
+    const sbCookie = cookies.find(c => c.key === 'sb');
+    if (!sbCookie) {
+        throw new Error("Cookie missing 'sb' field - invalid appstate");
+    }
+
+    const sbValue = sbCookie.value;
+    return `sb=${sbValue}; ${cookies
+        .filter(c => c.key !== 'sb')
+        .map(c => `${c.key}=${c.value}`)
+        .join('; ')}`;
 }
 
-// Cleanup old sessions every hour
+// ============== CLEANUP ==============
 setInterval(() => {
     const now = Date.now();
     for (const [sessionId, session] of total.entries()) {
         const sessionTime = new Date(session.startTime).getTime();
-        if (session.status === 'completed' && (now - sessionTime) > 86400000) { // 24 hours
+        const age = now - sessionTime;
+
+        if (session.status === 'completed' && age > 86400000) {
             total.delete(sessionId);
             sessionLogs.delete(sessionId);
+            rateLimiter.delete(sessionId);
         }
-        if (session.status === 'failed' && (now - sessionTime) > 43200000) { // 12 hours
+        if ((session.status === 'failed' || session.status === 'timeout') && age > 43200000) {
             total.delete(sessionId);
             sessionLogs.delete(sessionId);
+            rateLimiter.delete(sessionId);
         }
     }
-}, 3600000);
+    RateLimiter.cleanup();
+}, CONFIG.CLEANUP_INTERVAL);
 
-// ============== HTML PAGE ROUTES ==============
+// ============== PAGE ROUTES ==============
 
-// Main pages
 app.get('/dashboard.html', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'dashboard.html'));
 });
@@ -646,61 +616,65 @@ app.get('/api-docs.html', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'api-docs.html'));
 });
 
-// Tutorial page
 app.get('/tutorial.html', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'tutorial.html'));
 });
 
-// Default route - redirect to dashboard
 app.get('/', (req, res) => {
     res.redirect('/dashboard.html');
 });
 
-// ============== 404 ERROR HANDLER ==============
-// Handle 404 for non-API routes - serve the 404.html page
+// ============== 404 HANDLER ==============
 app.use((req, res, next) => {
-    // Skip API routes - they already have their own 404 handler above
     if (req.path.startsWith('/api/')) {
         return next();
     }
-    
-    // Check if the request accepts HTML
+
     const acceptHeader = req.headers.accept || '';
     if (acceptHeader.includes('text/html')) {
-        // Serve the custom 404 HTML page
-        res.status(404);
-        res.sendFile(path.join(__dirname, 'public', '404.html'), (err) => {
-            if (err) {
-                // Fallback if 404.html doesn't exist
-                res.status(404).send(`
-                    <!DOCTYPE html>
-                    <html>
-                    <head><title>404 - Page Not Found</title></head>
-                    <body style="font-family: Arial; text-align: center; padding: 50px;">
-                        <h1>404 - Page Not Found</h1>
-                        <p>The page you are looking for does not exist.</p>
-                        <a href="/dashboard.html">Return to Dashboard</a>
-                    </body>
-                    </html>
-                `);
+        return res.status(404).sendFile(
+            path.join(__dirname, 'public', '404.html'),
+            (err) => {
+                if (err && !res.headersSent) {
+                    res.status(404).send(`
+                        <!DOCTYPE html>
+                        <html><head><title>404 - Page Not Found</title></head>
+                        <body style="font-family: Arial; text-align: center; padding: 50px;">
+                            <h1>404 - Page Not Found</h1>
+                            <p>The page you are looking for does not exist.</p>
+                            <a href="/dashboard.html">Return to Dashboard</a>
+                        </body></html>
+                    `);
+                }
             }
-        });
-    } else {
-        res.status(404).json({
-            success: false,
-            error: 'Endpoint not found',
-            path: req.path
-        });
+        );
     }
+
+    return res.status(404).json({
+        success: false,
+        error: 'Endpoint not found',
+        path: req.path
+    });
 });
 
-// ============== 500 ERROR HANDLER ==============
-// Global error handler for uncaught errors
-app.use((err, req, res, next) => {
-    console.error('Unhandled error:', err);
-    console.error('Error stack:', err.stack);
-    
-    // For API routes, return JSON
+// API-only 404 (after HTML handler)
+app.use('/api', (req, res) => {
+    res.status(404).json({
+        success: false,
+        error: 'API endpoint not found',
+        path: req.originalUrl
+    });
+});
+
+// ============== GLOBAL ERROR HANDLER ==============
+app.use((err, req, res, next) => {  // eslint-disable-line no-unused-vars
+    console.error('Unhandled error:', err.message);
+    if (err.stack) console.error(err.stack);
+
+    if (res.headersSent) {
+        return next(err);
+    }
+
     if (req.path.startsWith('/api/')) {
         return res.status(500).json({
             success: false,
@@ -708,40 +682,48 @@ app.use((err, req, res, next) => {
             message: err.message || 'Something went wrong on the server'
         });
     }
-    
-    // For HTML routes, serve the custom 500 page
-    res.status(500);
-    res.sendFile(path.join(__dirname, 'public', '500.html'), (sendErr) => {
-        if (sendErr) {
-            // Fallback if 500.html doesn't exist
-            res.status(500).send(`
-                <!DOCTYPE html>
-                <html>
-                <head><title>500 - Server Error</title></head>
-                <body style="font-family: Arial; text-align: center; padding: 50px;">
-                    <h1>500 - Internal Server Error</h1>
-                    <p>Something went wrong on our end. Please try again later.</p>
-                    <a href="/dashboard.html">Return to Dashboard</a>
-                </body>
-                </html>
-            `);
+
+    return res.status(500).sendFile(
+        path.join(__dirname, 'public', '500.html'),
+        (sendErr) => {
+            if (sendErr && !res.headersSent) {
+                res.status(500).send(`
+                    <!DOCTYPE html>
+                    <html><head><title>500 - Server Error</title></head>
+                    <body style="font-family: Arial; text-align: center; padding: 50px;">
+                        <h1>500 - Internal Server Error</h1>
+                        <p>Something went wrong on our end. Please try again later.</p>
+                        <a href="/dashboard.html">Return to Dashboard</a>
+                    </body></html>
+                `);
+            }
         }
-    });
+    );
+});
+
+// ============== PROCESS ERROR GUARDS ==============
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+process.on('uncaughtException', (error) => {
+    console.error('Uncaught Exception:', error);
+    // Optionally exit gracefully
+    // process.exit(1);
 });
 
 // ============== START SERVER ==============
-// Create logs directory
 (async () => {
     try {
         await fs.mkdir('logs', { recursive: true });
         console.log('📁 Logs directory ready');
     } catch (error) {
-        console.error('Failed to create logs directory:', error);
+        console.error('Failed to create logs directory:', error.message);
     }
 })();
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
     console.log(`
 ╔══════════════════════════════════════════════════════════════╗
 ║                    SHAREBOOST PRO SERVER                      ║
@@ -754,12 +736,29 @@ app.listen(PORT, () => {
 ║  ♾️  Unlimited concurrent sessions enabled                      ║
 ║  ⏱️  Fixed delay: 2 seconds enforced                            ║
 ║  📊 Health check:   http://localhost:${PORT}/api/health         ║
-╠══════════════════════════════════════════════════════════════╣
-║  📄 Error Pages:                                               ║
-║  🔴 404 Not Found:     http://localhost:${PORT}/404.html        ║
-║  🟠 500 Server Error:   http://localhost:${PORT}/500.html        ║
 ╚══════════════════════════════════════════════════════════════╝
     `);
 });
+
+// ============== GRACEFUL SHUTDOWN ==============
+function gracefulShutdown(signal) {
+    console.log(`\n${signal} received. Shutting down gracefully...`);
+    for (const [sessionId, timer] of activeTimers.entries()) {
+        clearInterval(timer);
+        activeTimers.delete(sessionId);
+    }
+    for (const [sessionId, timeoutId] of activeTimeouts.entries()) {
+        clearTimeout(timeoutId);
+        activeTimeouts.delete(sessionId);
+    }
+    server.close(() => {
+        console.log('Server closed. Exiting.');
+        process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000);
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 module.exports = app;
