@@ -1,8 +1,9 @@
+
 {
   "name": "shareboost-pro",
   "version": "2.0.0",
   "description": "Professional automated Facebook post sharing platform with claymorphism UI and enhanced features",
-  "main": "server.js",
+  "main": "index.js",
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
@@ -10,7 +11,7 @@
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,json,md}\"",
     "build": "npm run lint && npm test",
-    "pm2:start": "pm2 start server.js --name shareboost-pro",
+    "pm2:start": "pm2 start index.js --name shareboost-pro",
     "pm2:stop": "pm2 stop shareboost-pro",
     "pm2:restart": "pm2 restart shareboost-pro",
     "logs": "pm2 logs shareboost-pro",
@@ -100,7 +101,7 @@
     "tabWidth": 2
   },
   "nodemonConfig": {
-    "watch": ["server.js", "public"],
+    "watch": ["index.js", "public"],
     "ignore": ["logs/*", "node_modules"],
     "ext": "js,json,html,css",
     "delay": 1000
