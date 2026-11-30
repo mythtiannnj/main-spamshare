@@ -1,579 +1,227 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-    <title>ShareBoost | Dashboard 2.0</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="icon" href="https://i.imgur.com/vqadMbv.png" type="image/png">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Inter', sans-serif;
-            background: radial-gradient(circle at 10% 20%, rgb(0, 0, 0) 0%, #0a0a1a 100%);
-            min-height: 100vh;
-            padding: 40px 24px;
-            position: relative;
-            overflow-x: hidden;
-        }
-        body::before {
-            content: "";
-            position: fixed;
-            top: -50%;
-            left: -50%;
-            width: 200%;
-            height: 200%;
-            background: conic-gradient(from 0deg, rgba(255,100,200,0.15), rgba(100,200,255,0.2), rgba(200,100,255,0.2), rgba(100,255,200,0.15));
-            animation: iridescentShift 18s infinite linear;
-            pointer-events: none;
-            z-index: 0;
-        }
-        @keyframes iridescentShift {
-            0% { transform: rotate(0deg); opacity: 0.4; }
-            50% { transform: rotate(180deg); opacity: 0.7; }
-            100% { transform: rotate(360deg); opacity: 0.4; }
-        }
-        .wrapper-container { max-width: 1300px; margin: 0 auto; position: relative; z-index: 2; }
-        .glass-holo {
-            background: rgba(12, 12, 25, 0.45);
-            backdrop-filter: blur(14px) saturate(180%);
-            border-radius: 40px;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-            transition: all 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1);
-        }
-        .container { padding: 28px 36px; margin-bottom: 28px; }
-        .logo-container { display: flex; align-items: center; justify-content: center; gap: 18px; margin-bottom: 20px; flex-wrap: wrap; }
-        .logo-icon { font-size: 58px; background: linear-gradient(135deg, #ffb3ff, #9effff, #c084fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
-        h1 { font-size: 52px; font-weight: 800; background: linear-gradient(120deg, #FFFFFF, #f0b3ff, #b6eaff, #ffd6b3); background-size: 300% 300%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmerHolo 5s ease infinite; }
-        @keyframes shimmerHolo { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
-        h1 span { font-weight: 500; background: linear-gradient(135deg, #ffd966, #ffb3ba, #a0e7ff); -webkit-background-clip: text; background-clip: text; }
-        .tagline { text-align: center; color: rgba(230, 220, 255, 0.85); margin-bottom: 28px; font-size: 1rem; }
-        .badge-container { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-bottom: 20px; }
-        .badge { background: rgba(20, 20, 50, 0.6); backdrop-filter: blur(8px); padding: 8px 20px; border-radius: 40px; font-size: 13px; font-weight: 500; color: #fff0f5; display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255, 200, 255, 0.4); }
-        .form-wrapper { padding: 38px 38px; margin-bottom: 28px; }
-        .form-wrapper h2 { font-size: 32px; background: linear-gradient(135deg, #fff, #cfb3ff); -webkit-background-clip: text; background-clip: text; color: transparent; margin-bottom: 8px; display: flex; align-items: center; gap: 14px; }
-        .form-description { color: rgba(210, 200, 250, 0.8); margin-bottom: 28px; font-size: 0.9rem; }
-        .form-group { margin-bottom: 24px; }
-        .form-group label { display: flex; align-items: center; gap: 10px; color: #f0eaff; font-weight: 500; margin-bottom: 10px; }
-        .tooltip { position: relative; cursor: help; color: #c5b3ff; }
-        .tooltip:hover::before { content: attr(data-tooltip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: #0b0b1f; color: #ffecb3; padding: 6px 14px; border-radius: 20px; font-size: 12px; white-space: nowrap; z-index: 20; border: 1px solid rgba(255, 200, 255, 0.6); backdrop-filter: blur(10px); }
-        input, textarea { width: 100%; padding: 14px 18px; background: rgba(10, 10, 25, 0.8); border: 1px solid rgba(160, 130, 255, 0.5); border-radius: 24px; font-size: 14px; font-family: 'Inter', monospace; color: #f3eefc; }
-        input:focus, textarea:focus { outline: none; border-color: #ff86e0; box-shadow: 0 0 0 3px rgba(200, 100, 255, 0.3); }
-        input:disabled, textarea:disabled { opacity: 0.6; cursor: not-allowed; }
-        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-        .input-with-icon { position: relative; }
-        .input-hint { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 11px; color: #bca9ff; background: rgba(0,0,0,0.3); padding: 2px 10px; border-radius: 40px; pointer-events: none; }
-        .submit-btn { width: 100%; padding: 16px; background: linear-gradient(100deg, #7248ff, #c55aff, #ff6eb4); background-size: 200% 200%; border: none; border-radius: 40px; font-size: 18px; font-weight: 700; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px; transition: all 0.3s; margin-top: 18px; box-shadow: 0 8px 20px rgba(100, 0, 255, 0.4); }
-        .submit-btn:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 18px 35px rgba(150, 50, 255, 0.5); background-position: 100% 100%; }
-        .submit-btn:disabled { opacity: 0.7; cursor: not-allowed; transform: none; }
-        .result-message { margin-top: 20px; padding: 14px 20px; border-radius: 20px; text-align: center; font-weight: 600; display: none; animation: fadeSlide 0.3s ease; font-size: 14px; line-height: 1.5; }
-        .result-message.success { background: rgba(0, 255, 180, 0.18); border: 1px solid #2effb0; color: #c5ffdf; display: block; }
-        .result-message.error { background: rgba(255, 70, 130, 0.2); border: 1px solid #ff6e8b; color: #ffbcbc; display: block; }
-        .result-message.info { background: rgba(100, 180, 255, 0.2); border: 1px solid #6bb6ff; color: #c5e0ff; display: block; }
-        @keyframes fadeSlide { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
-
-        /* ✨ NEW: Session tracker */
-        .session-tracker {
-            display: none;
-            margin-top: 18px;
-            padding: 16px 20px;
-            background: rgba(80, 40, 200, 0.15);
-            border: 1px solid rgba(140, 100, 255, 0.4);
-            border-radius: 24px;
-            animation: fadeSlide 0.4s ease;
-        }
-        .session-tracker.active { display: block; }
-        .session-tracker-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; }
-        .session-tracker-title { color: #e0d4ff; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
-        .session-tracker-id { font-family: monospace; font-size: 11px; color: #b0a0ff; background: rgba(0,0,0,0.3); padding: 3px 10px; border-radius: 20px; }
-        .progress-track { width: 100%; height: 8px; background: rgba(255,255,255,0.1); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
-        .progress-track-fill { height: 100%; background: linear-gradient(90deg, #7248ff, #c55aff, #ff6eb4); border-radius: 10px; width: 0%; transition: width 0.5s ease; box-shadow: 0 0 10px rgba(197, 90, 255, 0.6); }
-        .session-tracker-stats { display: flex; justify-content: space-between; font-size: 12px; color: #c5b3ff; flex-wrap: wrap; gap: 6px; }
-        .session-tracker-stats span strong { color: white; }
-        .tracker-status-badge { padding: 3px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; }
-        .status-running { background: rgba(100, 200, 100, 0.2); color: #9eff9e; border: 1px solid rgba(100, 255, 100, 0.4); }
-        .status-completed { background: rgba(100, 150, 255, 0.2); color: #a0c4ff; border: 1px solid rgba(100, 150, 255, 0.4); }
-        .status-failed { background: rgba(255, 100, 100, 0.2); color: #ffbcbc; border: 1px solid rgba(255, 100, 100, 0.4); }
-        .status-timeout { background: rgba(255, 180, 50, 0.2); color: #ffd99e; border: 1px solid rgba(255, 180, 50, 0.4); }
-
-        /* TikTok Video Section */
-        .tiktok-section { margin-bottom: 28px; display: flex; justify-content: center; flex-direction: column; align-items: center; }
-        .video-container { background: linear-gradient(135deg, rgba(255,110,199,0.3), rgba(120,115,245,0.3), rgba(59,201,219,0.3)); border-radius: 32px; padding: 4px; box-shadow: 0 0 25px rgba(120, 115, 245, 0.4); transition: all 0.3s ease; margin-bottom: 16px; position: relative; }
-        .video-container:hover { transform: scale(1.01); box-shadow: 0 0 35px rgba(255, 110, 199, 0.6); background: linear-gradient(135deg, #ff6ec7, #7873f5, #3bc9db); }
-        .video-inner { background: #000; border-radius: 28px; overflow: hidden; position: relative; }
-        .video-wrapper { position: relative; }
-        .tiktok-video { width: 100%; height: auto; display: block; background: #000; aspect-ratio: 4 / 3; object-fit: cover; cursor: pointer; }
-        .video-controls { position: absolute; bottom: 0; left: 0; right: 0; background: linear-gradient(to top, rgba(0,0,0,0.9), rgba(0,0,0,0.5), transparent); padding: 12px 16px; opacity: 0; transition: opacity 0.3s ease; backdrop-filter: blur(8px); }
-        .video-wrapper:hover .video-controls { opacity: 1; }
-        .controls-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-        .control-btn { background: rgba(255,255,255,0.2); border: none; color: white; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; font-size: 16px; }
-        .control-btn:hover { background: rgba(255,255,255,0.4); transform: scale(1.05); }
-        .progress-container { flex: 1; display: flex; align-items: center; gap: 10px; }
-        .progress-bar { flex: 1; height: 5px; background: rgba(255,255,255,0.3); border-radius: 5px; cursor: pointer; position: relative; }
-        .progress-fill { height: 100%; background: linear-gradient(90deg, #ff6ec7, #7873f5); border-radius: 5px; width: 0%; position: relative; }
-        .time-display { color: white; font-size: 12px; font-family: monospace; background: rgba(0,0,0,0.5); padding: 4px 8px; border-radius: 20px; }
-        .volume-slider { width: 60px; height: 4px; -webkit-appearance: none; background: rgba(255,255,255,0.3); border-radius: 5px; cursor: pointer; }
-        .volume-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #ff86e0; cursor: pointer; }
-        .next-video-btn { background: linear-gradient(135deg, #7248ff, #c55aff); border: none; padding: 12px 28px; border-radius: 40px; color: white; font-weight: 600; font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; gap: 12px; transition: all 0.3s; box-shadow: 0 4px 15px rgba(114, 72, 255, 0.4); }
-        .next-video-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(197, 90, 255, 0.5); }
-        .next-video-btn:active { transform: translateY(1px); }
-        .nav-links { display: flex; gap: 20px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
-        .nav-link { color: #c5b3ff; text-decoration: none; padding: 8px 20px; border-radius: 30px; background: rgba(255,255,255,0.1); transition: 0.2s; }
-        .nav-link:hover { background: rgba(255,255,255,0.2); color: white; }
-        .video-loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; font-size: 24px; z-index: 10; background: rgba(0,0,0,0.6); padding: 10px 20px; border-radius: 40px; display: none; }
-
-        @media (max-width: 760px) {
-            .form-row { grid-template-columns: 1fr; gap: 12px; }
-            .container, .form-wrapper { padding: 24px; }
-            h1 { font-size: 38px; }
-            .video-container { padding: 3px; }
-            .controls-row { gap: 8px; }
-            .control-btn { width: 30px; height: 30px; font-size: 12px; }
-            .volume-slider { width: 40px; }
-        }
-    </style>
-</head>
-<body>
-<div class="wrapper-container">
-    <div class="container glass-holo">
-        <div class="logo-container">
-            <i class="fas fa-share-alt logo-icon"></i>
-            <h1>SHARE<span>BOOSTER</span></h1>
-        </div>
-        <p class="tagline">Automated Facebook Post Distribution</p>
-        <div class="badge-container">
-            <span class="badge"><i class="fas fa-bolt"></i> Quantum Speed</span>
-            <span class="badge"><i class="fas fa-shield-alt"></i> Encrypted</span>
-            <span class="badge"><i class="fas fa-chart-line"></i> Live Metrics</span>
-        </div>
-    </div>
-
-    <!-- TikTok Video Section -->
-    <div class="tiktok-section">
-        <div class="video-container">
-            <div class="video-inner">
-                <div class="video-wrapper">
-                    <video id="tiktokVideoPlayer" class="tiktok-video" preload="metadata">
-                        <source src="" type="video/mp4">
-                    </video>
-                    <div class="video-loading" id="videoLoading">
-                        <i class="fas fa-spinner fa-pulse"></i> Loading...
-                    </div>
-                    <div class="video-controls">
-                        <div class="controls-row">
-                            <button class="control-btn" id="playPauseBtn">
-                                <i class="fas fa-play"></i>
-                            </button>
-                            <div class="progress-container">
-                                <div class="progress-bar" id="progressBar">
-                                    <div class="progress-fill" id="progressFill"></div>
-                                </div>
-                                <span class="time-display" id="timeDisplay">0:00 / 0:00</span>
-                            </div>
-                            <button class="control-btn" id="muteBtn">
-                                <i class="fas fa-volume-up"></i>
-                            </button>
-                            <input type="range" id="volumeSlider" class="volume-slider" min="0" max="1" step="0.01" value="1">
-                        </div>
-                    </div>
-                </div>
+   <head>
+      <meta charset="UTF-8">
+      <meta http-equiv="X-UA-Compatible" content="IE=edge">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Share Boost</title>
+   </head>
+   <body>
+      <div class="wrapper-container">
+         <div class="container">
+            <h1>SHARE BOOST</h1>
+            <p>A user-friendly automated website that utilizes your browser's cookies to streamline the process of sharing posts on Facebook using the provided URL.</p>
+         </div>
+         <div class="form-wrapper">
+            <form onsubmit="submitForm(event)" class="form-container">
+               <div class="form-item">
+                  <label for="cookies">APPSTATE:</label>
+                  <input type="text" id="cookies" name="cookie" placeholder="">
+               </div>
+               <div class="form-item">
+                  <label for="urls">LINK:</label>
+                  <input type="text" id="urls" name="url" placeholder="">
+               </div>
+               <div class="form-item">
+                  <label for="amounts">LIMIT:</label>
+                  <input type="text" id="amounts" name="amount" placeholder="">
+               </div>
+               <div class="form-item">
+                  <label for="intervals">DELAY:</label>
+                  <input type="text" id="intervals" name="interval" placeholder="" pattern="[0-9]*">
+               </div>
+               <div class="form-item">
+                  <button type="submit" onclick="submitForm()" id="submit-button">Submit</button>
+               </div>
+               <div class="form-item">
+                  <div id="result"></div>
+               </div>
+            </form>
+         </div>
+         <div class="container" id="process-container">
+            <h1>SHARE BOOST</h1>
+            <h4>PROCESSING:</h4>
+            <div id="processing">
             </div>
-        </div>
-        <button class="next-video-btn" id="nextVideoBtn">
-            <i class="fas fa-forward"></i> Next Video
-        </button>
-    </div>
+         </div>
+         <div class="container">
+            <h1>SHARE BOOST</h1>
+            <h4>ABOUT US</h4>
+            <p>You can find our open-source repository <a href="https://www.pornhub.com" style="text-decoration: none; color: blue;">here</a>, encouraging developers to contribute, learn, and customize the website</p>
+         </div>
+      </div>
+      <style>
+         body, html {
+         margin: 0;
+         }
+         body {
+         padding: 20px;
+         font-family: 'Poppins', sans-serif;
+         background: #000;
+         color: #898989;
+         display: flex;
+         justify-content: center;
+         align-items: center;
+         }
+         .container {
+         background-color: #0a0a0a;
+         border-radius: 10px;
+         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+         padding: 20px;
+         margin: 20px auto;
+         overflow: auto;
+         }
+         .form-item {
+         padding: 8px;
+         }
+         h1 {
+         color: #343a40;
+         }
+         .form-item label {
+         font-size: 13px;
+         color: #495057;
+         margin-bottom: 5px; 
+         display: block; 
+         }
+         input, button {
+         background: #000;
+         color: #fff; 
+         border: solid 1px #222;
+         box-sizing: border-box;
+         width: 100%;
+         margin-bottom: 10px;
+         padding: 10px;
+         border-radius: 4px;
+         font-size: 16px;
+         }
+         button {
+         cursor: none;
+         color: #0a0a0a;
+         background-color: #ededed;
+         }
+         button:hover {
+         background: #CCC;
+         }
+         #result {
+         display: none;
+         text-align: center;
+         background-color: #ededed;
+         border: solid 1px #222;
+         padding: 10px;
+         border-radius: 4px;
+         color: #0a0a0a;
+         }
+         #process {
+         }
+         .current-online {
+         font-size: 13px;
+         background: #0a0a0a;
+         padding: 10px;
+         color: #898989;
+         border: solid 1px #898989;
+         border-radius: 4px;
+         box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+         margin-bottom: 10px;
+         overflow: auto;
+         white-space: nowrap; 
+         }
+      </style>
+      <script>
+         async function submitForm() {
+           event.preventDefault();
+           const result = document.getElementById('result');
+           const button = document.getElementById('submit-button');
+           try {
+             result.style.display = 'block';
+             button.style.display = 'none';
+             const response = await fetch('/api/submit', {
+               method: 'POST',
+               body: JSON.stringify({
+                 cookie: document.getElementById('cookies').value,
+                 url: document.getElementById('urls').value,
+                 amount: document.getElementById('amounts').value,
+                 interval: document.getElementById('intervals').value,
+               }),
+               headers: {
+                 'Content-Type': 'application/json',
+               },
+             });
+             const data = await response.json();
 
-    <div class="form-wrapper glass-holo">
-        <h2><i class="fas fa-rocket"></i> SHARE BOOSTER</h2>
-        <p class="form-description">Inject cookie credentials & target URL</p>
-        <form onsubmit="submitForm(event)" class="form-container" novalidate>
-            <div class="form-group">
-                <label><i class="fas fa-key"></i> Facebook Cookie Array
-                    <span class="tooltip" data-tooltip="Paste full cookie JSON array"><i class="fas fa-info-circle"></i></span>
-                </label>
-                <textarea id="cookies" placeholder='[{"key":"sb","value":"xxx"},{"key":"datr","value":"xxx"}]' rows="3"></textarea>
-            </div>
-            <div class="form-group">
-                <label><i class="fas fa-link"></i> Post URL</label>
-                <input type="text" id="urls" placeholder="https://www.facebook.com/...">
-            </div>
-            <div class="form-row">
-                <div class="form-group">
-                    <label><i class="fas fa-chart-simple"></i> Share Limit</label>
-                    <div class="input-with-icon">
-                        <input type="number" id="amounts" min="1" max="10000" placeholder="250">
-                        <span class="input-hint">max 10k</span>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-clock"></i> Delay (sec)</label>
-                    <div class="input-with-icon">
-                        <input type="number" id="intervals" value="2" readonly disabled style="background:#1e1e3a; cursor:not-allowed;">
-                        <span class="input-hint">fixed 2 sec</span>
-                    </div>
-                </div>
-            </div>
-            <button type="submit" id="submit-button" class="submit-btn"><i class="fas fa-play"></i> <span>Execute Iridescent Boost</span></button>
-            <div id="result" class="result-message"></div>
+             if (data.status === 200) {
+               result.style.backgroundColor = '#32ff0dc7';
+               result.style.color = '#222';
+               result.innerHTML = 'Submitted successfully!';
+               button.style.display = 'block';
+             } else {
+               result.style.backgroundColor = '#3D1619';
+               result.style.color = '#FE6265';
+               result.innerHTML = 'Error: ' + data.error;
+               button.style.display = 'block';
+             }
+           } catch (e) {
+             console.error(e);
+           }
+         }
 
-            <!-- ✨ NEW: Live session tracker -->
-            <div id="sessionTracker" class="session-tracker">
-                <div class="session-tracker-header">
-                    <span class="session-tracker-title">
-                        <i class="fas fa-satellite-dish"></i> Live Session
-                    </span>
-                    <div style="display:flex; gap:8px; align-items:center;">
-                        <span class="session-tracker-id" id="trackerSessionId">—</span>
-                        <span id="trackerStatusBadge" class="tracker-status-badge status-running">running</span>
-                    </div>
-                </div>
-                <div class="progress-track">
-                    <div class="progress-track-fill" id="trackerProgressFill"></div>
-                </div>
-                <div class="session-tracker-stats">
-                    <span><i class="fas fa-check-circle"></i> Shared: <strong id="trackerShared">0</strong> / <strong id="trackerTarget">0</strong></span>
-                    <span><i class="fas fa-hourglass-half"></i> ETA: <strong id="trackerEta">—</strong></span>
-                </div>
-            </div>
-        </form>
-    </div>
+         async function linkOfProcessing() {
+           try {
+             const container = document.getElementById('processing');
+             const processContainer = document.getElementById('process-container');
+             const initialResponse = await fetch('/total');
 
-    <div class="nav-links">
-        <a href="/logs.html" class="nav-link"><i class="fas fa-scroll"></i> Live Logs</a>
-        <a href="/api-docs.html" class="nav-link"><i class="fas fa-code"></i> API Docs</a>
-        <a href="/tutorial.html" class="nav-link"><i class="fas fa-book-open"></i> Tutorial</a>
-    </div>
-</div>
+             if (!initialResponse.ok) {
+               throw new Error(`Failed to fetch: ${initialResponse.status} - ${initialResponse.statusText}`);
+             }
 
-<script>
-    // ============ VIDEO PLAYER ============
-    const video = document.getElementById('tiktokVideoPlayer');
-    const playPauseBtn = document.getElementById('playPauseBtn');
-    const progressBar = document.getElementById('progressBar');
-    const progressFill = document.getElementById('progressFill');
-    const timeDisplay = document.getElementById('timeDisplay');
-    const muteBtn = document.getElementById('muteBtn');
-    const volumeSlider = document.getElementById('volumeSlider');
-    const nextVideoBtn = document.getElementById('nextVideoBtn');
-    const videoLoading = document.getElementById('videoLoading');
+             const initialData = await initialResponse.json();
+             if (initialData.length === 0) {
+               processContainer.style.display = 'none';
+               return;
+             }
+             initialData.forEach((link, index) => {
 
-    let isDraggingProgress = false;
-    let currentVideoUrl = '';
+               let { url, count, id, target, session } = link;
+               const processCard = document.createElement('div');
+               processCard.classList.add('current-online');
 
-    function formatTime(seconds) {
-        if (isNaN(seconds) || !isFinite(seconds)) return "0:00";
-        const mins = Math.floor(seconds / 60);
-        const secs = Math.floor(seconds % 60);
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    }
+               const text = document.createElement('h4');
+               text.classList.add('count-text');
+               text.innerHTML = `${index + 1}. ID: ${id} | ${count}/${target}`;
 
-    function updateProgress() {
-        if (!isDraggingProgress && video.duration && isFinite(video.duration)) {
-            const percent = (video.currentTime / video.duration) * 100;
-            progressFill.style.width = `${percent}%`;
-            timeDisplay.textContent = `${formatTime(video.currentTime)} / ${formatTime(video.duration)}`;
-        }
-    }
+               processCard.appendChild(text);
+               container.appendChild(processCard);
 
-    function updatePlayPauseIcon() {
-        playPauseBtn.innerHTML = video.paused
-            ? '<i class="fas fa-play"></i>'
-            : '<i class="fas fa-pause"></i>';
-    }
+               const intervalId = setInterval(async () => {
+                 const updateResponse = await fetch('/total');
 
-    function togglePlayPause() {
-        if (video.paused) {
-            video.play().catch(e => console.log('Play failed:', e));
-        } else {
-            video.pause();
-        }
-        updatePlayPauseIcon();
-    }
+                 if (!updateResponse.ok) {
+                   console.error(`Failed to fetch update: ${updateResponse.status} - ${updateResponse.statusText}`);
+                   return;
+                 }
 
-    function seekTo(e) {
-        const rect = progressBar.getBoundingClientRect();
-        const pos = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-        if (video.duration && isFinite(video.duration)) {
-            video.currentTime = pos * video.duration;
-        }
-    }
+                 const updateData = await updateResponse.json();
+                 const updatedLink = updateData.find((link) => link.session === session);
 
-    function toggleMute() {
-        video.muted = !video.muted;
-        muteBtn.innerHTML = video.muted ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
-        volumeSlider.value = video.muted ? 0 : (video.volume || 1);
-    }
+                 if (updatedLink) {
+                   let { count } = updatedLink;
+                   update(processCard, count, id, index, target);
+                 }
+               }, 1000);
+             });
 
-    function updateVolume() {
-        video.volume = parseFloat(volumeSlider.value);
-        video.muted = false;
-        muteBtn.innerHTML = video.volume === 0 ? '<i class="fas fa-volume-mute"></i>' : '<i class="fas fa-volume-up"></i>';
-        if (video.volume === 0) video.muted = true;
-    }
+           } catch (error) {
+             console.error(error);
+           }
+         }
 
-    async function loadTikTokVideo() {
-        videoLoading.style.display = 'flex';
-        const wasPlaying = !video.paused;
+         function update(card, count, id, index, target) {
+           let container = card.querySelector('.count-text');
+           container.textContent = `${index + 1}. ID: ${id} | ${count}/${target}`;
+         }
 
-        try {
-            const cacheBuster = Date.now();
-            const response = await fetch(`/api/tiktok/random?t=${cacheBuster}`, {
-                cache: 'no-store',
-                headers: {
-                    'Cache-Control': 'no-cache, no-store, must-revalidate',
-                    'Pragma': 'no-cache'
-                }
-            });
-            const data = await response.json();
+         linkOfProcessing();
 
-            if (data.success && data.video && data.video.url) {
-                const newUrl = data.video.url;
-                if (newUrl === currentVideoUrl) {
-                    console.log('Same video, fetching again...');
-                    const retryResponse = await fetch(`/api/tiktok/random?t=${Date.now() + 100}`, { cache: 'no-store' });
-                    const retryData = await retryResponse.json();
-                    if (retryData.success && retryData.video && retryData.video.url && retryData.video.url !== currentVideoUrl) {
-                        loadVideoToPlayer(retryData.video.url, wasPlaying);
-                    } else {
-                        loadVideoToPlayer(newUrl, wasPlaying);
-                    }
-                } else {
-                    loadVideoToPlayer(newUrl, wasPlaying);
-                }
-            } else {
-                console.error('No video URL received');
-                videoLoading.style.display = 'none';
-            }
-        } catch (err) {
-            console.error('TikTok fetch error:', err);
-            videoLoading.style.display = 'none';
-        }
-    }
-
-    function loadVideoToPlayer(videoUrl, wasPlaying) {
-        currentVideoUrl = videoUrl;
-        const sourceEl = video.querySelector('source');
-        sourceEl.src = videoUrl;
-
-        if (window.videoLoadTimeout) clearTimeout(window.videoLoadTimeout);
-        video.load();
-
-        const hideLoading = () => {
-            videoLoading.style.display = 'none';
-            video.removeEventListener('loadedmetadata', hideLoading);
-            video.removeEventListener('error', hideLoading);
-        };
-
-        video.addEventListener('loadedmetadata', hideLoading, { once: true });
-        video.addEventListener('error', hideLoading, { once: true });
-
-        window.videoLoadTimeout = setTimeout(() => {
-            videoLoading.style.display = 'none';
-        }, 5000);
-
-        video.addEventListener('canplay', () => {
-            if (wasPlaying) video.play().catch(e => console.log('Autoplay blocked:', e));
-            updatePlayPauseIcon();
-        }, { once: true });
-
-        progressFill.style.width = '0%';
-        timeDisplay.textContent = '0:00 / 0:00';
-    }
-
-    playPauseBtn.addEventListener('click', togglePlayPause);
-    video.addEventListener('click', togglePlayPause);
-    video.addEventListener('play', updatePlayPauseIcon);
-    video.addEventListener('pause', updatePlayPauseIcon);
-    video.addEventListener('timeupdate', updateProgress);
-    video.addEventListener('loadedmetadata', () => {
-        if (video.duration && isFinite(video.duration)) {
-            timeDisplay.textContent = `0:00 / ${formatTime(video.duration)}`;
-        }
-        progressFill.style.width = '0%';
-    });
-
-    progressBar.addEventListener('mousedown', (e) => { isDraggingProgress = true; seekTo(e); });
-    window.addEventListener('mousemove', (e) => { if (isDraggingProgress) seekTo(e); });
-    window.addEventListener('mouseup', () => { isDraggingProgress = false; });
-
-    muteBtn.addEventListener('click', toggleMute);
-    volumeSlider.addEventListener('input', updateVolume);
-    nextVideoBtn.addEventListener('click', loadTikTokVideo);
-
-    // ============ ✨ NEW: SESSION TRACKER ============
-    let activeSessionId = null;
-    let pollInterval = null;
-
-    function startSessionTracking(sessionId, targetAmount, eta) {
-        activeSessionId = sessionId;
-        const tracker = document.getElementById('sessionTracker');
-        tracker.classList.add('active');
-
-        document.getElementById('trackerSessionId').textContent = sessionId.slice(0, 12) + '…';
-        document.getElementById('trackerTarget').textContent = targetAmount;
-        document.getElementById('trackerShared').textContent = '0';
-        document.getElementById('trackerProgressFill').style.width = '0%';
-        document.getElementById('trackerEta').textContent = eta || '—';
-        setTrackerStatus('running');
-
-        // Poll every 3 seconds
-        if (pollInterval) clearInterval(pollInterval);
-        pollInterval = setInterval(() => pollSessionStatus(sessionId), 3000);
-        // Also poll immediately
-        pollSessionStatus(sessionId);
-    }
-
-    async function pollSessionStatus(sessionId) {
-        try {
-            const res = await fetch(`/api/total`, { cache: 'no-store' });
-            if (!res.ok) return;
-            const data = await res.json();
-            if (!data.success) return;
-
-            const session = (data.sessions || []).find(s => s.sessionId === sessionId);
-            if (!session) {
-                // Session gone from server (cleaned up or removed)
-                stopSessionTracking();
-                return;
-            }
-
-            const shared = session.sharedCount || 0;
-            const target = session.targetAmount || 1;
-            const percent = Math.min(100, (shared / target) * 100);
-
-            document.getElementById('trackerShared').textContent = shared;
-            document.getElementById('trackerTarget').textContent = target;
-            document.getElementById('trackerProgressFill').style.width = `${percent}%`;
-            setTrackerStatus(session.status);
-
-            if (session.status === 'completed' || session.status === 'failed' || session.status === 'timeout') {
-                showResult(
-                    session.status === 'completed'
-                        ? `✓ Session completed! ${shared}/${target} shares sent.`
-                        : `⚠️ Session ${session.status}: ${session.error || 'ended'}`,
-                    session.status === 'completed' ? 'success' : 'error'
-                );
-                stopSessionTracking();
-            }
-        } catch (err) {
-            console.error('Poll error:', err);
-        }
-    }
-
-    function setTrackerStatus(status) {
-        const badge = document.getElementById('trackerStatusBadge');
-        badge.className = `tracker-status-badge status-${status}`;
-        badge.textContent = status;
-    }
-
-    function stopSessionTracking() {
-        if (pollInterval) {
-            clearInterval(pollInterval);
-            pollInterval = null;
-        }
-        activeSessionId = null;
-        // Keep tracker visible for 5s after completion then hide
-        setTimeout(() => {
-            if (!activeSessionId) {
-                document.getElementById('sessionTracker').classList.remove('active');
-            }
-        }, 5000);
-    }
-
-    // ============ SUBMIT FORM ============
-    async function submitForm(event) {
-        event.preventDefault();
-        const button = document.getElementById('submit-button');
-        const cookies = document.getElementById('cookies').value.trim();
-        const url = document.getElementById('urls').value.trim();
-        const amountRaw = document.getElementById('amounts').value;
-
-        // 🔧 FIX: client-side validation
-        if (!cookies || !url || !amountRaw) {
-            showResult('⛔ All fields required', 'error');
-            return;
-        }
-
-        const amount = parseInt(amountRaw, 10);
-        if (isNaN(amount) || amount < 1 || amount > 10000) {
-            showResult('⛔ Share limit must be between 1 and 10000', 'error');
-            return;
-        }
-
-        try {
-            button.disabled = true;
-            button.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> Launching Engine...';
-
-            const response = await fetch('/api/submit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    cookie: cookies,
-                    url: url,
-                    amount: amount,
-                    interval: 2
-                }),
-            });
-
-            const data = await response.json();
-
-            // 🔧 FIX: proper status check — new backend returns clean 400/500
-            if (response.ok && data.success) {
-                showResult(`✓ Session activated! ID: ${data.sessionId.slice(0, 10)}…`, 'success');
-
-                // ✨ NEW: start live tracking
-                if (data.sessionId) {
-                    startSessionTracking(
-                        data.sessionId,
-                        amount,
-                        data.estimatedCompletion
-                            ? new Date(data.estimatedCompletion).toLocaleTimeString()
-                            : '—'
-                    );
-                }
-
-                document.getElementById('cookies').value = '';
-                document.getElementById('urls').value = '';
-                document.getElementById('amounts').value = '';
-            } else {
-                // Backend now returns specific error messages (e.g., "Cookie missing 'sb' field")
-                showResult('⚠️ ' + (data.error || data.message || 'Unknown error'), 'error');
-            }
-        } catch (e) {
-            showResult('❌ Network error: ' + e.message, 'error');
-        } finally {
-            button.disabled = false;
-            button.innerHTML = '<i class="fas fa-play"></i> <span>Execute Iridescent Boost</span>';
-        }
-    }
-
-    function showResult(message, type = 'info') {
-        const resultEl = document.getElementById('result');
-        resultEl.textContent = message;
-        resultEl.className = `result-message ${type}`;
-        resultEl.style.display = 'block';
-        clearTimeout(window._resultTimeout);
-        window._resultTimeout = setTimeout(() => {
-            resultEl.className = 'result-message';
-            resultEl.style.display = 'none';
-        }, 6000);
-    }
-
-    // Initial video load
-    loadTikTokVideo();
-
-    // Refresh video every 60s if paused
-    setInterval(() => {
-        if (video.paused) loadTikTokVideo();
-    }, 60000);
-
-    // ✨ NEW: Stop polling on page unload
-    window.addEventListener('beforeunload', () => {
-        if (pollInterval) clearInterval(pollInterval);
-    });
-</script>
-</body>
+      </script>
+   </body>
 </html>
